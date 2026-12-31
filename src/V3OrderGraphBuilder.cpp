@@ -262,16 +262,22 @@ class OrderGraphBuilder final : public VNVisitorConst {
                 // AstAlwaysPre logic
                 // Add edge from consumed VarPreVertex -> to consuming LogicVertex
                 // This one is cutable (vs the producer) as there's only one such consumer,
-                // but may be many producers
-                OrderVarVertex* const preVxp = getVarVertex(varscp, VarVertexType::PRE);
-                m_graphp->addSoftEdge(preVxp, m_logicVxp, WEIGHT_PRE);
+                // but may be many producers. Skip for library variables when multithreaded so
+                // shadow-variable optimization does not serialize library evaluations.
+                if (!m_parallel || !varscp->scopep()->modp()->verilatorLib()) {
+                    OrderVarVertex* const preVxp = getVarVertex(varscp, VarVertexType::PRE);
+                    m_graphp->addSoftEdge(preVxp, m_logicVxp, WEIGHT_PRE);
+                }
             } else {
                 // Sequential (clocked) logic
                 // Add edge from consuming LogicVertex -> to consumed VarPreVertex
                 // Generation of 'pre' because we want to indicate it should be before
-                // AstAlwaysPre
-                OrderVarVertex* const preVxp = getVarVertex(varscp, VarVertexType::PRE);
-                m_graphp->addHardEdge(m_logicVxp, preVxp, WEIGHT_NORMAL);
+                // AstAlwaysPre. Skip for library blocks when multithreaded so reading an
+                // input register does not serialize upstream logic behind the library.
+                if (!m_parallel || !m_logicVxp->scopep()->modp()->verilatorLib()) {
+                    OrderVarVertex* const preVxp = getVarVertex(varscp, VarVertexType::PRE);
+                    m_graphp->addHardEdge(m_logicVxp, preVxp, WEIGHT_NORMAL);
+                }
                 // Add edge from consuming LogicVertex -> to consumed VarPostVertex
                 OrderVarVertex* const postVxp = getVarVertex(varscp, VarVertexType::POST);
                 m_graphp->addHardEdge(m_logicVxp, postVxp, WEIGHT_POST);
